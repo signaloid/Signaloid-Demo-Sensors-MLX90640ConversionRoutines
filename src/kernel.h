@@ -22,12 +22,22 @@
 
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include "MLX90640_API.h"
-#include "common.h"
-#include "utilities.h"
 
 #define kMLX90640ConstantEmissivityDistributionLowerBound   (0.93)
 #define kMLX90640ConstantEmissivityDistributionUpperBound   (0.97)
+
+typedef enum
+{
+	kMLX90640ConstantEEDataBufferSize   = 832,
+	kMLX90640ConstantRawFrameBufferSize = 834,
+	kMLX90640ConstantFrameBufferSize    = 768, /* 32*24 */
+	kMLX90640ConstantFrameWidth         = 32,
+	kMLX90640ConstantTaShift            = 8,
+} MLX90640Constant;
 
 typedef enum
 {
@@ -36,40 +46,76 @@ typedef enum
 } OutputVariableIndex;
 
 /**
+ *	@brief	Parameters consumed by the kernels. `getCommandLineArguments()` and
+ *		`main()` populate it, so the kernels do not depend on the demo's
+ *		`CommandLineArguments`.
+ */
+typedef struct
+{
+	/*
+	 *	Raw data frames, loaded from the raw data CSV file before the timed
+	 *	region: `numberOfRawDataFrames` consecutive frames of
+	 *	`kMLX90640ConstantRawFrameBufferSize` values each.
+	 */
+	uint16_t * rawDataFrames;
+	/*
+	 *	Number of frames in `rawDataFrames`. At least 2, since the
+	 *	conversion routines need to process at least 2 sub-pages.
+	 */
+	size_t                  numberOfRawDataFrames;
+	/*
+	 *	Parameters of the MLX90640 sensor, extracted from its EEPROM data.
+	 */
+	const paramsMLX90640 *  sensorParameters;
+	/*
+	 *	Emissivity of the measured object. Used by the UxHw-mode kernel only:
+	 *	the Monte Carlo kernel resamples the emissivity on every iteration.
+	 */
+	float           emissivity;
+	/*
+	 *	Enable modeling of the ADC quantization error.
+	 */
+	bool            modelQuantizationError;
+	/*
+	 *	Pixel whose calibrated temperature is the output, in [0, 767].
+	 */
+	unsigned int    pixel;
+} KernelParameters;
+
+/**
  *	@brief	Convert a raw data frame to an array of temperatures.
  *
- *	@param	mlx90640Params	: Parameters of MLX90640 sensor.
- *	@param	line		: Line in raw data CSV file to parse. Each line contains one raw data frame.
- *	@param	arguments	: Pointer to command line arguments struct.
- *	@return	int		: Size of raw data frame that was converted if successful, else -1.
+ *	@param	parameters	: Kernel parameters. `parameters->emissivity` is not used.
+ *	@param	frameIndex	: Index of the frame in `parameters->rawDataFrames` to convert.
+ *	@param	emissivity	: Emissivity of the measured object.
  */
-int
-calculateOutput(paramsMLX90640 * mlx90640Params, size_t line, CommandLineArguments * arguments);
+void
+MLX90640_calculateOutput(const KernelParameters * parameters, size_t frameIndex, float emissivity);
 
 /**
- *	@brief	Read a full raw frame (all sub-pages) via `calculateOutput` and
- *		return the calibrated temperature of `arguments->pixel`.
+ *	@brief	Convert all raw frames (all sub-pages) via `MLX90640_calculateOutput` and
+ *		return the calibrated temperature of `parameters->pixel`.
  *
- *	@param	arguments	: Command-line arguments. `arguments->rawDataPath`
- *				  selects the input CSV and `arguments->pixel`
- *				  selects the returned pixel.
- *	@return	double		: Returns the calibrated temperature of `arguments->pixel`.
+ *	@param	parameters	: Kernel parameters. `parameters->pixel` selects the
+ *				  returned pixel. `parameters->emissivity` is not used.
+ *	@param	emissivity	: Emissivity of the measured object.
+ *	@return	double		: Returns the calibrated temperature of `parameters->pixel`.
  */
 double
-mlx90640CalculatePixelTemperature(CommandLineArguments * arguments);
+MLX90640CalculatePixelTemperature(const KernelParameters * parameters, float emissivity);
 
 /**
- *	@brief	Resample `arguments->emissivity` from
+ *	@brief	Resample `*emissivity` from
  *		`UxHwDoubleUniformDist(kMLX90640ConstantEmissivityDistributionLowerBound,
  *		kMLX90640ConstantEmissivityDistributionUpperBound)` (via
  *		`UxHwFloatUniformDist`). Used only by the Monte Carlo-mode kernel
  *		(`mlx90640MonteCarlo`, in `mlx90640-monte-carlo.c`), once per
  *		iteration, matching the original per-iteration resampling loop.
  *
- *	@param	arguments	: Command-line arguments; `arguments->emissivity` is overwritten.
+ *	@param	emissivity	: Pointer to the emissivity to overwrite.
  */
 void
-mlx90640SetEmissivityViaUxHwCall(CommandLineArguments * arguments);
+MLX90640SetEmissivityViaUxHwCall(float * emissivity);
 
 /**
  *	@brief	UxHw-mode calculation kernel. Computes the (single) selected
@@ -77,32 +123,33 @@ mlx90640SetEmissivityViaUxHwCall(CommandLineArguments * arguments);
  *		conversion routine. Writes the result into `outputVariables` and
  *		`monteCarloOutputSamples[0]`.
  *
- *	@param	arguments		: Command-line arguments.
+ *	@param	parameters		: Kernel parameters.
  *	@param	outputVariables		: Array of size `kOutputVariableIndexMax` to fill.
  *	@param	monteCarloOutputSamples	: Single-element array for the distributional result.
  *	@return	double			: Returns the calibrated pixel temperature.
  */
 double
-calculateOutputUxHw(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples);
+MLX90640CalculateOutputUxHw(
+	const KernelParameters *    parameters,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples);
 
 /**
  *	@brief	Monte Carlo calculation kernel. Runs
- *		`arguments->common.numberOfMonteCarloIterations` independent
- *		evaluations into `monteCarloOutputSamples`, resampling
- *		`arguments->emissivity` on every iteration, and computes the
- *		(single) selected output. Writes the result into
- *		`outputVariables`.
+ *		`numberOfMonteCarloIterations` independent evaluations into
+ *		`monteCarloOutputSamples`, resampling the emissivity on every
+ *		iteration, and computes the (single) selected output. Writes the
+ *		result into `outputVariables`.
  *
- *	@param	arguments		: Command-line arguments.
- *	@param	outputVariables		: Array of size `kOutputVariableIndexMax` to fill.
- *	@param	monteCarloOutputSamples	: Array of `numberOfMonteCarloIterations` doubles, filled with samples.
- *	@return	double			: Returns the calibrated pixel temperature of the last iteration.
+ *	@param	parameters			: Kernel parameters. `parameters->emissivity` is not used.
+ *	@param	numberOfMonteCarloIterations	: Number of Monte Carlo iterations to run.
+ *	@param	outputVariables			: Array of size `kOutputVariableIndexMax` to fill.
+ *	@param	monteCarloOutputSamples		: Array of `numberOfMonteCarloIterations` doubles, filled with samples.
+ *	@return	double				: Returns the calibrated pixel temperature of the last iteration.
  */
 double
-calculateOutputMonteCarlo(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples);
+MLX90640CalculateOutputMonteCarlo(
+	const KernelParameters *    parameters,
+	size_t                      numberOfMonteCarloIterations,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples);

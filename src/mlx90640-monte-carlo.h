@@ -22,16 +22,17 @@
 
 #pragma once
 
-#include "utilities.h"
+#include <stddef.h>
+#include "kernel.h"
 
 /**
  *	@brief	Monte Carlo calculation kernel. Runs
- *		`arguments->common.numberOfMonteCarloIterations` independent
+ *		`numberOfMonteCarloIterations` independent
  *		evaluations of the MLX90640 conversion routine into
  *		`monteCarloOutputSamples`. Each iteration resamples
- *		`arguments->emissivity` via `mlx90640SetEmissivityViaUxHwCall`
- *		(in `kernel.c`) and then reads and calibrates one full raw frame
- *		via `mlx90640CalculatePixelTemperature` (also in `kernel.c`),
+ *		the emissivity via `MLX90640SetEmissivityViaUxHwCall`
+ *		(in `kernel.c`) and then calibrates the preloaded raw frames
+ *		via `MLX90640CalculatePixelTemperature` (also in `kernel.c`),
  *		identically to the original per-iteration loop.
  *
  *		This is not a UxHw-free path: the per-iteration emissivity
@@ -39,7 +40,7 @@
  *		(`UxHwFloatUniformDist`), and the raw-frame ADC quantization
  *		noise is likewise modelled via `UxHwFloatUniformDist` inside
  *		`MLX90640_CalculateTo_UT` (reached through
- *		`mlx90640CalculatePixelTemperature` -> `calculateOutput`).
+ *		`MLX90640CalculatePixelTemperature` -> `MLX90640_calculateOutput`).
  *		Re-deriving either without UxHw calls would be a semantics
  *		change, not a restructure. Both UxHw calls live in `kernel.c`,
  *		so this file itself contains no UxHw distributional API calls --
@@ -49,13 +50,15 @@
  *		Writes the last iteration's calibrated pixel temperature to
  *		`outputVariables[kOutputVariableIndexFirstOutput]`.
  *
- *	@param	arguments		: Command-line arguments.
- *	@param	outputVariables		: Array of size `kOutputVariableIndexMax` to fill.
- *	@param	monteCarloOutputSamples	: Array of `numberOfMonteCarloIterations` doubles, filled with samples.
- *	@return	double			: Returns the calibrated pixel temperature of the last iteration.
+ *	@param	parameters			: Kernel parameters. `parameters->emissivity` is not used.
+ *	@param	numberOfMonteCarloIterations	: Number of Monte Carlo iterations to run.
+ *	@param	outputVariables			: Array of size `kOutputVariableIndexMax` to fill.
+ *	@param	monteCarloOutputSamples		: Array of `numberOfMonteCarloIterations` doubles, filled with samples.
+ *	@return	double				: Returns the calibrated pixel temperature of the last iteration.
  */
 double
 mlx90640MonteCarlo(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples);
+	const KernelParameters *    parameters,
+	size_t                      numberOfMonteCarloIterations,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples);

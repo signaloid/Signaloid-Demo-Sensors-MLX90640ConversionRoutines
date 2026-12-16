@@ -26,28 +26,15 @@
 #include <stdbool.h>
 #include <inttypes.h>
 #include "common.h"
+#include "kernel.h"
 
-
-typedef enum
-{
-	kMLX90640ConstantEEDataBufferSize   = 832,
-	kMLX90640ConstantRawFrameBufferSize = 834,
-	kMLX90640ConstantFrameBufferSize    = 768, /* 32*24 */
-	kMLX90640ConstantFrameWidth         = 32,
-	kMLX90640ConstantFrameHeight        = 24,
-	kMLX90640ConstantTaShift            = 8,
-} MLX90640Constant;
 
 typedef struct CommandLineArguments
 {
 	CommonCommandLineArguments  common;
-
+	KernelParameters            kernelParameters;
 	char                        eeDataPath[kCommonConstantMaxCharsPerFilepath];
 	char                        rawDataPath[kCommonConstantMaxCharsPerFilepath];
-	bool                        modelQuantizationError;
-	bool                        printAllTemperatures;
-	float                       emissivity;
-	unsigned int                pixel;
 } CommandLineArguments;
 
 /**
@@ -67,6 +54,32 @@ printUsage(void);
 CommonConstantReturnType
 getCommandLineArguments(int argc, char *  argv[], CommandLineArguments *  arguments);
 
+#ifdef NO_OS_AVAILABLE
+
+/**
+ *	@brief	Set the hard-coded command-line arguments used by the no-OS build.
+ *
+ *		This is the single place to change the configuration that no-OS
+ *		runs use, since those runs cannot be given command-line arguments.
+ *		Fields not set here keep the values from
+ *		`setDefaultCommandLineArguments()`.
+ *
+ *	@param	arguments	: command-line arguments pointer.
+ *	@return			: `kCommonConstantReturnTypeSuccess` if successful,
+ *					else `kCommonConstantReturnTypeError`.
+ */
+CommonConstantReturnType
+setNoOSCommandLineArguments(CommandLineArguments * arguments);
+#endif
+
+/**
+ *	@brief	Set the default values for the command-line arguments.
+ *
+ *	@param	arguments	: command-line arguments pointer.
+ */
+void
+setDefaultCommandLineArguments(CommandLineArguments * arguments);
+
 /**
  *	@brief	Read raw uint16 adc data from file. Like read(2), returns number of elements read or -1 on failure.
  *
@@ -78,3 +91,20 @@ getCommandLineArguments(int argc, char *  argv[], CommandLineArguments *  argume
  */
 int
 readUint16DataFromCSV(uint16_t * dest, int line, int maxLen, const char *  filename);
+
+/**
+ *	@brief	Load all raw data frames of a CSV file into memory, one frame per
+ *		line, reading lines with `readUint16DataFromCSV()` until a line
+ *		cannot be read. The frames are read one at a time into a single
+ *		buffer that is copied after each read, so a line with fewer than
+ *		`kMLX90640ConstantRawFrameBufferSize` values keeps the remaining
+ *		values of the previous frame.
+ *
+ *	@param	filename	: Raw data CSV file path.
+ *	@param	frames		: Receives the frames, `kMLX90640ConstantRawFrameBufferSize`
+ *				  values each, allocated with `malloc()` (`NULL` if there are none).
+ *				  The caller frees it.
+ *	@return	size_t		: Number of frames loaded.
+ */
+size_t
+loadRawDataFrames(const char * filename, uint16_t * * frames);

@@ -22,26 +22,26 @@
 
 #pragma once
 
-#include "utilities.h"
+#include "kernel.h"
 
 /**
  *	@brief	UxHw-mode calculation kernel. Performs a single distributional
- *		evaluation of the MLX90640 conversion routine: reads one full raw
- *		frame and calibrates it via `mlx90640CalculatePixelTemperature`
+ *		evaluation of the MLX90640 conversion routine: calibrates the
+ *		preloaded raw frames via `MLX90640CalculatePixelTemperature`
  *		(in `kernel.c`), using the emissivity already present in
- *		`arguments->emissivity`.
+ *		`parameters->emissivity`.
  *
  *		Writes the result to
  *		`outputVariables[kOutputVariableIndexFirstOutput]` and to
  *		`monteCarloOutputSamples[0]`.
  *
- *	@param	arguments		: Command-line arguments.
+ *	@param	parameters		: Kernel parameters.
  *	@param	outputVariables		: Array of size `kOutputVariableIndexMax` to fill.
  *	@param	monteCarloOutputSamples	: Single-element array for the distributional result.
  *	@return	double			: Returns the calibrated pixel temperature.
  */
 double
 mlx90640UxHw(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples);
+	const KernelParameters *    parameters,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples);

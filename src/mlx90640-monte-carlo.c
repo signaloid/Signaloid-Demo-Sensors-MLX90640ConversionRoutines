@@ -26,12 +26,13 @@
 
 double
 mlx90640MonteCarlo(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples)
+	const KernelParameters *    parameters,
+	size_t                      numberOfMonteCarloIterations,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples)
 {
-	double  pixelTemperature                = 0.0;
-	size_t  numberOfMonteCarloIterations    = arguments->common.numberOfMonteCarloIterations;
+	double  pixelTemperature    = 0.0;
+	float   emissivity          = parameters->emissivity;
 
 	for (size_t jj = 0; jj < numberOfMonteCarloIterations; jj++)
 	{
@@ -39,9 +40,9 @@ mlx90640MonteCarlo(
 		 *	Resample emissivity every iteration, matching the original
 		 *	per-iteration loop in main.c.
 		 */
-		mlx90640SetEmissivityViaUxHwCall(arguments);
+		MLX90640SetEmissivityViaUxHwCall(&emissivity);
 
-		pixelTemperature = mlx90640CalculatePixelTemperature(arguments);
+		pixelTemperature = MLX90640CalculatePixelTemperature(parameters, emissivity);
 
 		monteCarloOutputSamples[jj] = pixelTemperature;
 	}

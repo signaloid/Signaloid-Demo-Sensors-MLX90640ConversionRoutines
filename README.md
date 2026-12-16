@@ -8,14 +8,16 @@ digitized using analog-to-digital converters (ADC).
 Systems integrating these sensors use calibration algorithms specific to the sensor to convert this digital voltage signal
 to a meaningful measurement of the physical signal (e.g., a temperature in degrees Celsius).
 Even if the measured signal stays fixed, the digitized value will fluctuate.
-Systems incorporating sensors today workaround this _uncertainty_ by averaging the signal over a time period to get a single number.
-This example shows how uncertainty-tracking computing systems can let you get a more realistic view of
-what a sensor is really measuring, by tracking how uncertainties in a sensor's raw digitized
-ADC readings, as well as uncertainties in other calibration
+Systems incorporating sensors today workaround this _variation_ by averaging the signal over a time period to get a single number.
+This example shows how distribution-extended computing systems can let you get a more realistic view of
+what a sensor is really measuring, by tracking how distributions in a sensor's raw digitized
+ADC readings, as well as distributions in other calibration
 parameters, affect an unmodified version of the sensor calibration algorithm of one
 commercially-available thermal sensor array, MLX90640 from Melexis[^0].
 
-<img src="assets/mlx90640-sensor.png" alt="mlx90640 sensor" width="30%" style="margin-left: 35%;"/>
+<p align="center">
+<img src="assets/mlx90640-sensor.png" alt="mlx90640 sensor" width="30%"/>
+</p>
 
 ## Getting started
 
@@ -91,7 +93,7 @@ sensor array (32*24 pixels), the expected emissivity of the measurand, and the i
 parameters of the sensor. The algorithm models the ADC quantization error using a uniform
 distribution. For ADC value `x`, the corresponding
 floating point value is calculated as `UniformDist(x-0.5, x+0.5)`.
-The uncertainty in the emissivity parameter is also modeled using a uniform (`UniformDist(0.93, 0.97)`).
+The emissivity parameter is also modeled using a uniform distribution (`UniformDist(0.93, 0.97)`).
 
 ## Output:
 
@@ -108,22 +110,20 @@ Example output using Signaloid's C0Pro-S core:
 Usage: Valid command-line arguments are:
 	[-i, --input <Path to input CSV file : str>] (Read inputs from file.)
 	[-o, --output <Path to output CSV file : str>] (Specify the output file.)
-	[-S, --select-output <output : int>] (Compute 0-indexed output, by default 0.)
-	[-M, --multiple-executions <Number of executions : int (Default: 1)>] (Repeated execute kernel for benchmarking.)
+	[-S, --select-output <output : int>] (Compute 0-indexed output, by default 0. Set to the number of outputs to compute all outputs.)
+	[-M, --multiple-executions <Number of executions : int (Default: 1)>] (Repeatedly execute kernel for benchmarking. Also enables timing.)
 	[-T, --time] (Timing mode: Times and prints the timing of the kernel execution.)
 	[-v, --verbose] (Verbose mode: Prints extra information about demo execution.)
-	[-b, --benchmarking] (Benchmarking mode: Generate outputs in format for benchmarking.)
 	[-j, --json] (Print output in JSON format.)
 	[-h, --help] (Display this help message.)
 	[-c, --ee-data <path to sensor ee constants file: str (Default: 'EEPROM-calibration-data.csv')>]
 	[-e, --emissivity <emissivity : float (Default: 'UniformDist(0.93, 0.97)')>]
 	[-q, --quantization-error] (Disable ADC quantization error.)
 	[-p, --pixel <Selected pixel : int, range = [0,767] (Default: '400')>]
-	[-a, --print-all-temperatures] (Print all temperature measurements.)
 ```
 
 
-## Repository Structure
+## Repository structure
 
 This repository contains a wrapper to the original calibration routines from the sensor's
 manufacturer, along with a set of patches to allow us to read the ADC readings from a file for this
