@@ -27,15 +27,18 @@
 #include <stdlib.h>
 #include <uxhw.h>
 #include "MLX90640_API.h"
-#include "common.h"
-#include "utilities.h"
 #include "kernel.h"
 #include "mlx90640-uxhw.h"
 #include "mlx90640-monte-carlo.h"
 
-extern uint16_t         rawDataFrame[];
-extern float            mlx90640To[];
-extern paramsMLX90640   mlx90640Params;
+extern float mlx90640To[];
+
+/*
+ *	When true (UxHw mode), only the selected pixel (`KernelParameters.pixel`) is
+ *	converted, since no other pixel contributes to the output. The Monte
+ *	Carlo path keeps converting every pixel, so its random stream is unchanged.
+ */
+static bool gConvertSelectedPixelOnly = false;
 
 /**
  *	@brief	Calculate calibrated temperatures frame. Modified from Melexis original library to model ADC quantization error.
@@ -54,7 +57,9 @@ MLX90640_CalculateTo_UT(
 	float                   emissivity,
 	float                   tr,
 	float *                 result,
-	bool                    quantizationError)
+	bool                    quantizationError,
+	int                     firstPixel,
+	int                     endPixel)
 {
 	float       vdd;
 	float       ta;
@@ -132,7 +137,7 @@ MLX90640_CalculateTo_UT(
 		              (1 + params->cpKv * (vdd - 3.3));
 	}
 
-	for (int pixelNumber = 0; pixelNumber < 768; pixelNumber++)
+	for (int pixelNumber = firstPixel; pixelNumber < endPixel; pixelNumber++)
 	{
 		ilPattern           = pixelNumber / 32 - (pixelNumber / 64) * 2;
 		chessPattern        = ilPattern ^ (pixelNumber - (pixelNumber / 2) * 2);
@@ -208,63 +213,42 @@ MLX90640_CalculateTo_UT(
 	}
 }
 
-int
-calculateOutput(paramsMLX90640 * mlx90640Params, size_t line, CommandLineArguments * arguments)
+void
+MLX90640_calculateOutput(const KernelParameters * parameters, size_t frameIndex, float emissivity)
 {
-	int     ret;
-	float   tr;
+	uint16_t *  frameData = &parameters->rawDataFrames[frameIndex * kMLX90640ConstantRawFrameBufferSize];
+	float       tr;
 
-	ret = readUint16DataFromCSV(
-		rawDataFrame,
-		line,
-		kMLX90640ConstantRawFrameBufferSize,
-		arguments->rawDataPath
-	);
-
-	if (ret <= 0)
-	{
-		return -1;
-	}
-
-	tr = MLX90640_GetTa(rawDataFrame, mlx90640Params) - kMLX90640ConstantTaShift;
+	tr = MLX90640_GetTa(frameData, parameters->sensorParameters) - kMLX90640ConstantTaShift;
 	MLX90640_CalculateTo_UT(
-		rawDataFrame,
-		mlx90640Params,
-		arguments->emissivity,
+		frameData,
+		parameters->sensorParameters,
+		emissivity,
 		tr,
 		mlx90640To,
-		arguments->modelQuantizationError
+		parameters->modelQuantizationError,
+		gConvertSelectedPixelOnly ? parameters->pixel : 0,
+		gConvertSelectedPixelOnly ? parameters->pixel + 1 : 768
 	);
 
-	return ret;
+	return;
 }
 
 double
-mlx90640CalculatePixelTemperature(CommandLineArguments * arguments)
+MLX90640CalculatePixelTemperature(const KernelParameters * parameters, float emissivity)
 {
-	size_t ii = 0;
-
-	/*
-	 *	Conversion routines need to process at least 2 sub-pages.
-	 */
-	while (calculateOutput(&mlx90640Params, ii, arguments) != -1)
+	for (size_t ii = 0; ii < parameters->numberOfRawDataFrames; ii++)
 	{
-		ii++;
+		MLX90640_calculateOutput(parameters, ii, emissivity);
 	}
 
-	if (ii < 2)
-	{
-		fprintf(stderr, "Error in reading sensor raw data %s \n", arguments->rawDataPath);
-		exit(EXIT_FAILURE);
-	}
-
-	return (double) mlx90640To[arguments->pixel];
+	return (double) mlx90640To[parameters->pixel];
 }
 
 void
-mlx90640SetEmissivityViaUxHwCall(CommandLineArguments * arguments)
+MLX90640SetEmissivityViaUxHwCall(float * emissivity)
 {
-	arguments->emissivity = UxHwFloatUniformDist(
+	*emissivity = UxHwFloatUniformDist(
 		kMLX90640ConstantEmissivityDistributionLowerBound,
 		kMLX90640ConstantEmissivityDistributionUpperBound
 	);
@@ -273,19 +257,22 @@ mlx90640SetEmissivityViaUxHwCall(CommandLineArguments * arguments)
 }
 
 double
-calculateOutputUxHw(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples)
+MLX90640CalculateOutputUxHw(
+	const KernelParameters *    parameters,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples)
 {
-	return mlx90640UxHw(arguments, outputVariables, monteCarloOutputSamples);
+	gConvertSelectedPixelOnly = true;
+
+	return mlx90640UxHw(parameters, outputVariables, monteCarloOutputSamples);
 }
 
 double
-calculateOutputMonteCarlo(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples)
+MLX90640CalculateOutputMonteCarlo(
+	const KernelParameters *    parameters,
+	size_t                      numberOfMonteCarloIterations,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples)
 {
-	return mlx90640MonteCarlo(arguments, outputVariables, monteCarloOutputSamples);
+	return mlx90640MonteCarlo(parameters, numberOfMonteCarloIterations, outputVariables, monteCarloOutputSamples);
 }

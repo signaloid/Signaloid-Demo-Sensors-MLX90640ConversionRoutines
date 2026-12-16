@@ -26,13 +26,13 @@
 
 double
 mlx90640UxHw(
-	CommandLineArguments *  arguments,
-	double *                outputVariables,
-	double *                monteCarloOutputSamples)
+	const KernelParameters *    parameters,
+	double *                    outputVariables,
+	double *                    monteCarloOutputSamples)
 {
 	double pixelTemperature;
 
-	pixelTemperature = mlx90640CalculatePixelTemperature(arguments);
+	pixelTemperature = MLX90640CalculatePixelTemperature(parameters, parameters->emissivity);
 
 	outputVariables[kOutputVariableIndexFirstOutput] = pixelTemperature;
 	monteCarloOutputSamples[0] = pixelTemperature;
